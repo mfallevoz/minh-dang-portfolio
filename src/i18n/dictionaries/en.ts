@@ -5,6 +5,8 @@
 // the site serves a single URL, so it is declared once in `src/app/page.tsx`.
 const en = {
   nav: {
+    gallery: "Gallery",
+    footage: "Footage", // replaces "Gallery" while inside it: back to the films
     about: "About",
     contact: "Contact",
     home: "Home",
@@ -16,6 +18,13 @@ const en = {
       "Director of photography & editor. Fashion films, MV and TVC — I tell stories through images, from creative to final.",
       "Based in Saigon · Available worldwide.",
     ],
+  },
+  gallery: {
+    label: "Gallery",
+    open: "Open photo",
+    close: "Close",
+    prev: "Previous photo",
+    next: "Next photo",
   },
   contact: {
     label: "Contact",

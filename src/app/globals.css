@@ -88,9 +88,10 @@ a {
   left: 0;
   right: 0;
   z-index: 50;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  justify-content: space-between; /* equal gaps between every item */
   align-items: center;
+  gap: 16px;
   padding: var(--pad);
   /* text inverts against the video behind it → always legible */
   mix-blend-mode: difference;
@@ -122,6 +123,11 @@ a {
 }
 .nav-center {
   justify-self: center;
+}
+.nav-group {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 3vw, 44px);
 }
 .nav-end {
   justify-self: end;
@@ -234,6 +240,19 @@ a {
   gap: 8px;
   mix-blend-mode: difference;
   color: #fff;
+}
+/* Over the Gallery there is no HUD to sit above and no dark video to blend
+   against — photos can be anything, so the inverted text loses them. The
+   module drops to the corner on a panel of its own. */
+.rack.rack--panel {
+  bottom: var(--pad);
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(7, 7, 7, 0.82);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  mix-blend-mode: normal;
 }
 
 .sound-module {
@@ -1200,6 +1219,277 @@ a {
   }
 }
 
+/* ───────────────────────── Gallery ─────────────────────────
+   A layer over the reel rather than a slide in it: it scrolls on its own,
+   and the reel underneath holds still until it is closed.                  */
+.gallery {
+  position: fixed;
+  inset: 0;
+  z-index: 45; /* over the reel and its overlays, under the top bar */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #070707;
+  padding: calc(var(--pad) * 2 + 44px) var(--pad) calc(var(--pad) * 4);
+}
+
+.gallery-topfade {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 46; /* over the photos, under the top bar (50) */
+  height: calc(var(--pad) * 2 + 44px);
+  background: linear-gradient(
+    to bottom,
+    #070707 0%,
+    #070707 55%,
+    rgba(7, 7, 7, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.gallery-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.gallery-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  opacity: 0.55;
+}
+
+/* ── Mosaic — shared by the site's Gallery and the admin ──
+   One row height for everything. A horizontal photo is two columns wide
+   (a 3:2 cell), a vertical one a single column (a 3:4 cell) — horizontals
+   lead. `.is-big` doubles a photo in both directions.
+
+   Photos fill their cell (object-fit: cover): a 2:3 vertical loses ~10% of
+   its height, a 16:9 ~15% of its width. The full-screen view always shows the
+   whole image.
+
+   `dense` lets a later vertical slip into a gap left at the end of a row, so
+   the grid never shows holes; the order otherwise follows the admin's.
+
+   Sizes are in `cqw` — a share of the width of the nearest `container-type`
+   ancestor — so the admin mosaic, at a smaller width, is an exact miniature. */
+.mosaic {
+  --cell-w: calc((100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  /* the height of a 3:2 cell two columns wide */
+  grid-auto-rows: calc((2 * var(--cell-w) + var(--gap)) / 1.5);
+  grid-auto-flow: row dense;
+  gap: var(--gap);
+}
+.mosaic-item {
+  position: relative;
+  min-width: 0;
+}
+.mosaic-item.is-landscape {
+  grid-column: span 2;
+}
+.mosaic-item.is-landscape.is-big {
+  grid-column: span 4;
+  grid-row: span 2;
+}
+.mosaic-item.is-portrait.is-big {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+/* Desktop: three horizontals, or six verticals, per row. */
+.gallery,
+.admin-mosaic-frame {
+  container-type: inline-size;
+  --cols: 6;
+  --gap: clamp(6px, 0.8cqw, 12px);
+}
+@media (min-width: 1800px) {
+  .gallery {
+    --cols: 8;
+  }
+}
+@media (max-width: 1000px) {
+  .gallery {
+    --cols: 4;
+  }
+}
+/* Phone: two columns — a horizontal takes the full width, verticals go two
+   by two. A big horizontal can't grow any wider, so it stays as it is. */
+@media (max-width: 640px) {
+  .gallery {
+    --cols: 2;
+  }
+  .gallery .mosaic-item.is-landscape.is-big {
+    grid-column: span 2;
+    grid-row: span 1;
+  }
+}
+.admin-mosaic-frame.is-mobile {
+  --cols: 2;
+}
+.admin-mosaic-frame.is-mobile .mosaic-item.is-landscape.is-big {
+  grid-column: span 2;
+  grid-row: span 1;
+}
+.gallery-open {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: #111;
+  cursor: zoom-in;
+}
+.gallery-open img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.3s ease;
+}
+.gallery-open:hover img {
+  transform: scale(1.025);
+}
+.gallery-open:focus-visible {
+  outline: 1px solid #fff;
+  outline-offset: 3px;
+}
+
+.gallery-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 28px 12px 10px;
+  text-align: left;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: none;
+}
+.gallery-open:hover .gallery-caption,
+.gallery-open:focus-visible .gallery-caption {
+  opacity: 1;
+  transform: none;
+}
+.gallery-caption-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.gallery-caption-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+@media (max-width: 640px) {
+  .nav-group {
+    gap: 16px;
+  }
+}
+
+/* ── Full-screen viewer ── */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 120; /* above the top bar and the rack, below the glitch cut */
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.97);
+  touch-action: pinch-zoom;
+  animation: fadeIn 0.25s ease both;
+}
+.lightbox-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - var(--pad) * 2);
+  max-height: calc(100dvh - 150px);
+  object-fit: contain;
+  background-size: cover;
+  background-position: center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.lightbox-close {
+  position: absolute;
+  top: var(--pad);
+  right: var(--pad);
+  color: #fff;
+}
+.lightbox-nav {
+  position: absolute;
+  top: 70px;
+  bottom: 70px;
+  width: clamp(56px, 14vw, 180px);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--pad);
+  font-family: var(--font-mono);
+  font-size: 22px;
+  color: #fff;
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+.lightbox-nav:hover,
+.lightbox-nav:focus-visible {
+  opacity: 1;
+  outline: none;
+}
+.lightbox-prev {
+  left: 0;
+  justify-content: flex-start;
+}
+.lightbox-next {
+  right: 0;
+  justify-content: flex-end;
+}
+.lightbox-caption {
+  position: absolute;
+  left: var(--pad);
+  bottom: var(--pad);
+  max-width: min(70vw, 560px);
+}
+.lightbox-title {
+  font-size: clamp(16px, 1.8vw, 20px);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.lightbox-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.lightbox-count {
+  position: absolute;
+  right: var(--pad);
+  bottom: var(--pad);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+}
+@media (hover: none) {
+  /* Touch: swipe does the work, the arrows only clutter the photo. */
+  .lightbox-nav {
+    display: none;
+  }
+}
+
 /* ───────────────────────── Admin ───────────────────────── */
 .admin-login {
   min-height: 100dvh;
@@ -1582,11 +1872,313 @@ a {
   opacity: 1;
 }
 
+/* Panels and views toggle with the hidden attribute; a class that sets
+   `display` would otherwise keep them on screen. */
+.admin [hidden] {
+  display: none !important;
+}
+
+/* ── Tabs ── */
+.admin-bar-slot {
+  display: contents;
+}
+.admin-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.admin-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 16px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.5;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+.admin-tab:hover {
+  opacity: 0.85;
+}
+.admin-tab.is-active {
+  opacity: 1;
+  border-bottom-color: #fff;
+}
+.admin-tab-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+.admin-hint {
+  margin: 0 0 14px;
+  font-size: 12px;
+  opacity: 0.5;
+}
+
+/* ── Photo cards ── */
+.admin-photos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.admin-photo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+.admin-photo.is-dragging {
+  opacity: 0.35;
+}
+/* Insertion line: drawn in the middle of the gap beside the photo the dragged
+   one would land next to. `--line-out` is the distance from the item's
+   padding edge to that middle (half the gap, plus any border). The end cap
+   makes it read as a marker, not a stray border. */
+.admin-photo {
+  --line-out: 7px; /* 12px gap / 2 + 1px border */
+}
+.admin-tile {
+  --line-out: calc(var(--gap) / 2);
+}
+:is(.admin-photo, .admin-tile):is(.is-drop-before, .is-drop-after)::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+:is(.admin-photo, .admin-tile):is(.is-drop-before, .is-drop-after)::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: -8px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: none;
+}
+:is(.admin-photo, .admin-tile).is-drop-before::before {
+  left: calc(-1 * var(--line-out) - 1.5px);
+}
+:is(.admin-photo, .admin-tile).is-drop-after::before {
+  right: calc(-1 * var(--line-out) - 1.5px);
+}
+:is(.admin-photo, .admin-tile).is-drop-before::after {
+  left: calc(-1 * var(--line-out) - 4.5px);
+}
+:is(.admin-photo, .admin-tile).is-drop-after::after {
+  right: calc(-1 * var(--line-out) - 4.5px);
+}
+.admin-photo.is-focus {
+  border-color: rgba(255, 255, 255, 0.8);
+}
+
+/* ── Mosaic ── */
+.admin-photo-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.admin-seg {
+  display: inline-flex;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.admin-seg button {
+  padding: 7px 14px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  opacity: 0.55;
+  transition: opacity 0.2s ease, background 0.2s ease;
+}
+.admin-seg button + button {
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+}
+.admin-seg button:hover {
+  opacity: 0.85;
+}
+.admin-seg button.is-active {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Sized like the site's content area, so rows break where they do there.
+   Phone = a 375px screen minus the gallery's 16px side padding. */
+.admin-mosaic-frame {
+  padding: 14px 0;
+}
+.admin-mosaic-frame.is-mobile {
+  width: 343px;
+  margin: 0 auto;
+}
+.admin-tile {
+  position: relative;
+  cursor: grab;
+  transition: opacity 0.15s ease;
+}
+.admin-tile:active {
+  cursor: grabbing;
+}
+.admin-tile.is-dragging {
+  opacity: 0.3;
+}
+.admin-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #111;
+  pointer-events: none;
+}
+.admin-tile-index {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.6);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.admin-tile-delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.65);
+  font-size: 11px;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+.admin-tile-size {
+  position: absolute;
+  top: 6px;
+  right: 32px;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.65);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.admin-tile:hover :is(.admin-tile-delete, .admin-tile-size),
+:is(.admin-tile-delete, .admin-tile-size):focus-visible {
+  opacity: 1;
+}
+.admin-tile-delete:hover {
+  color: #ff6b6b;
+}
+.admin-tile:hover img {
+  outline: 1px solid rgba(255, 255, 255, 0.6);
+  outline-offset: -1px;
+}
+.admin-photo-thumb {
+  aspect-ratio: 4 / 3;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #000;
+  cursor: grab;
+}
+.admin-photo-thumb:active {
+  cursor: grabbing;
+}
+.admin-photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.admin-photo-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-photo-meta .admin-size {
+  flex: 1;
+  font-size: 10px;
+}
+.admin-photo-actions {
+  display: flex;
+  gap: 4px;
+}
+.admin-delete-sm {
+  width: 26px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+.admin-photo .admin-fields {
+  gap: 8px;
+}
+.admin-photo .admin-field {
+  min-width: 0;
+}
+.admin-field-full {
+  flex: 1 1 100%;
+}
+.admin-photo .admin-field-year {
+  flex: 0 0 72px;
+  min-width: 72px;
+}
+
 @media (max-width: 680px) {
   .admin-row {
     grid-template-columns: auto 1fr auto;
   }
   .admin-thumb {
     display: none;
+  }
+}
+.admin-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  opacity: 0.8;
+  cursor: pointer;
+}
+.admin-check input {
+  accent-color: #fff;
+}
+
+/* Four items in the top bar: on narrow phones (360px Android) the default
+   tracking would push "Contact" off the edge. */
+@media (max-width: 400px) {
+  .topbar {
+    gap: 10px;
+  }
+  .topbar .nav-link {
+    letter-spacing: 0.08em;
+  }
+  .logo svg {
+    width: 76px;
   }
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { site, sameAs } from "@/config";
 import { getProjects } from "@/lib/projects";
+import { getPhotos } from "@/lib/photos";
 import { siteUrl } from "@/lib/site-url";
 import Experience from "@/components/Experience";
 import Wordmark from "@/components/Wordmark";
@@ -44,7 +45,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const projects = await getProjects();
+  const [projects, photos] = await Promise.all([getProjects(), getPhotos()]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -87,7 +88,7 @@ export default async function HomePage() {
           </div>
         </main>
       ) : (
-        <Experience projects={projects} />
+        <Experience projects={projects} photos={photos} />
       )}
     </>
   );

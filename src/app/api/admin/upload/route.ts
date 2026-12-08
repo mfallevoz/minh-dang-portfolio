@@ -77,6 +77,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
   }
   const name = safeName((form.get("name") as string) || file.name || "upload");
-  const url = await saveUpload(Buffer.from(await file.arrayBuffer()), name);
+  const folder = form.get("folder") === "photos" ? "photos" : "videos";
+  const url = await saveUpload(Buffer.from(await file.arrayBuffer()), name, folder);
   return NextResponse.json({ url });
 }

@@ -30,6 +30,8 @@ next-env.d.ts
 # uploaded media (managed from /admin) — keep the folder, ignore the files
 /public/videos/*
 !/public/videos/.gitkeep
+/public/photos/*
+!/public/photos/.gitkeep
 
 # admin runtime data (the editable project list in dev)
 /data/

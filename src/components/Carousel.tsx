@@ -2,7 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Project } from "@/data/projects";
+import type { Photo } from "@/data/photos";
 import VideoSlide from "./VideoSlide";
+import Gallery from "./Gallery";
 import AboutSection from "./AboutSection";
 import ContactSection from "./ContactSection";
 import TopBar, { type View } from "./TopBar";
@@ -85,11 +87,16 @@ export default function Carousel({
   dict,
   locale,
   projects,
+  photos,
+  cut,
   onLocaleChange,
 }: {
   dict: Dictionary;
   locale: Locale;
   projects: Project[];
+  photos: Photo[];
+  /** The site-wide glitch cut: runs `swap` while the screen is dark. */
+  cut: (swap: () => void) => void;
   onLocaleChange: (locale: Locale) => void;
 }) {
   const { available: soundAvailable } = useSound();
@@ -187,20 +194,43 @@ export default function Carousel({
     rafRef.current = requestAnimationFrame(step);
   };
 
+  // ── Gallery ──
+  // Not part of the reel: it is a layer over it, so there is no spin to it.
+  // In and out is the glitch cut, and the reel underneath is repositioned
+  // while the screen is dark.
+  const inGallery = () => viewRef.current === "gallery";
+
+  const goGallery = () => {
+    if (!ref.current || navRef.current || inGallery()) return;
+    cut(() => setView("gallery"));
+  };
+  const leaveGalleryTo = (target: "carousel" | "about" | "contact") =>
+    cut(() => {
+      const c = ref.current;
+      if (!c) return;
+      const { h, copyH, about, contact } = offsets();
+      setView(target);
+      c.scrollTop =
+        target === "about" ? about : target === "contact" ? contact : copyH + active * h;
+    });
+
   const goAbout = () => {
     if (!ref.current || navRef.current) return;
+    if (inGallery()) return leaveGalleryTo("about");
     warmNow();
     setView("about"); // hide the carousel overlays right away
     animateTo(offsets().about);
   };
   const goContact = () => {
     if (!ref.current || navRef.current) return;
+    if (inGallery()) return leaveGalleryTo("contact");
     warmNow();
     setView("contact");
     animateTo(offsets().contact);
   };
   const goHome = () => {
     if (!ref.current || navRef.current) return;
+    if (inGallery()) return leaveGalleryTo("carousel");
     warmNow();
     const { h, copyH } = offsets();
     // Scroll back up to the active project in the centre copy.
@@ -313,6 +343,7 @@ export default function Carousel({
     const c = ref.current;
     if (!c) return;
     const onResize = () => {
+      if (viewRef.current === "gallery") return; // repositioned on the way out
       const { h, copyH, about, contact } = offsets();
       if (viewRef.current === "carousel") c.scrollTop = copyH + active * h;
       else c.scrollTop = viewRef.current === "contact" ? contact : about;
@@ -362,6 +393,7 @@ export default function Carousel({
         srcMobile={p.srcMobile}
         poster={p.poster}
         warm={i < warmed}
+        suspended={view === "gallery"}
       />
     ))
   );
@@ -376,6 +408,7 @@ export default function Carousel({
         dict={dict}
         view={view}
         onHome={goHome}
+        onGallery={photos.length ? goGallery : undefined}
         onAbout={goAbout}
         onContact={goContact}
       />
@@ -390,11 +423,13 @@ export default function Carousel({
         <ContactSection dict={dict} />
       </div>
 
+      {view === "gallery" && <Gallery photos={photos} dict={dict} />}
+
       {/* Audio module — part of the right-hand instrument column, and the only
           overlay that stays put on About/Contact. Here it governs the
           soundtrack, so with no track file there is nothing to govern. */}
       {soundAvailable && (
-        <div className="rack">
+        <div className={"rack" + (view === "gallery" ? " rack--panel" : "")}>
           <SoundModule />
         </div>
       )}

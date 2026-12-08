@@ -24,15 +24,19 @@ export default function VideoSlide({
   srcMobile,
   poster,
   warm = false,
+  suspended = false,
 }: {
   src: string;
   srcMobile?: string;
   poster?: string;
   warm?: boolean;
+  /** Covered by the Gallery: hold still, and stay still until uncovered. */
+  suspended?: boolean;
 }) {
   const rootRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const visibleRef = useRef(false);
+  const suspendedRef = useRef(suspended);
   // One-way: once a slide holds its source it keeps it. `warm` is a trigger,
   // not a state — otherwise a slide would drop its video the moment the
   // warming window moved on, and reload it on the way back.
@@ -56,6 +60,7 @@ export default function VideoSlide({
   // is called — and React doesn't reliably set the `muted` property. So we set
   // it imperatively and retry once if WebKit still rejects the first attempt.
   const playSafe = (v: HTMLVideoElement) => {
+    if (suspendedRef.current) return;
     v.muted = true;
     v.play().catch(() => {
       v.muted = true;
@@ -64,6 +69,16 @@ export default function VideoSlide({
       }, 120);
     });
   };
+
+  // The Gallery is opaque, but a video under it would keep decoding — and the
+  // first tap inside the Gallery would otherwise "unlock" it again.
+  useEffect(() => {
+    suspendedRef.current = suspended;
+    const v = videoRef.current;
+    if (!v) return;
+    if (suspended) v.pause();
+    else if (visibleRef.current) playSafe(v);
+  }, [suspended]);
 
   // Force the muted property on mount (Safari autoplay requirement).
   useEffect(() => {

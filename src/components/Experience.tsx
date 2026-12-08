@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Project } from "@/data/projects";
+import type { Photo } from "@/data/photos";
 import { getDictionary } from "@/i18n";
 import { defaultLocale, isLocale, type Locale } from "@/i18n/config";
 import TitleScreen from "./TitleScreen";
@@ -22,7 +23,13 @@ const PRELOAD_COUNT = 3;
  * one page, and the language is client state. Nothing ever reloads — every
  * transition is the same glitch cut.
  */
-export default function Experience({ projects }: { projects: Project[] }) {
+export default function Experience({
+  projects,
+  photos,
+}: {
+  projects: Project[];
+  photos: Photo[];
+}) {
   const { arm } = useSound();
 
   const [stage, setStage] = useState<"title" | "site">("title");
@@ -132,6 +139,8 @@ export default function Experience({ projects }: { projects: Project[] }) {
           dict={dict}
           locale={locale}
           projects={projects}
+          photos={photos}
+          cut={cutTo}
           onLocaleChange={changeLocale}
         />
       )}

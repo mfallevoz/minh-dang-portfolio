@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { titleFromSrc, type StoredProject } from "@/data/projects";
+import type { Photo } from "@/data/photos";
+import PhotosPanel from "./PhotosPanel";
+import { fmtBytes, slugify, uploadFile, type Mode } from "./shared";
 import {
   cropMobile,
   posterFromVideo,
@@ -10,8 +13,6 @@ import {
   resetFFmpeg,
   type VideoSpec,
 } from "@/lib/compress";
-
-type Mode = "local" | "blob";
 
 // ── What a web-ready export looks like ──
 // The browser is no longer asked to transcode masters: ffmpeg.wasm is an order
@@ -56,13 +57,6 @@ function auditExport(spec: VideoSpec | null, file: File): string | null {
   return problems.length ? problems.join(" · ") : null;
 }
 
-function fmtBytes(n: number | undefined): string {
-  if (!n && n !== 0) return "—";
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-  const mb = n / (1024 * 1024);
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
-}
-
 /**
  * Weight of a file we did not upload ourselves (added before sizes were
  * recorded). A HEAD request is enough — `content-length` without the body.
@@ -97,56 +91,35 @@ type UploadJob = {
   note?: string;
 };
 
-function slugify(name: string): string {
-  const dot = name.lastIndexOf(".");
-  const base = dot >= 0 ? name.slice(0, dot) : name;
-  return (
-    base
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "video"
-  );
-}
-
-/**
- * `projectId` marks this file as the master of that project: the server-side
- * callback uses it to know which entry to re-encode and replace. Posters and
- * mobile variants are uploaded without one, and pass straight through.
- */
-async function uploadFile(
-  blob: Blob,
-  filename: string,
-  mode: Mode,
-  projectId?: string
-): Promise<string> {
-  if (mode === "blob") {
-    const { upload } = await import("@vercel/blob/client");
-    const res = await upload(filename, blob, {
-      access: "public",
-      handleUploadUrl: "/api/admin/upload",
-      contentType: blob.type,
-      clientPayload: projectId,
-    });
-    return res.url;
-  }
-  const fd = new FormData();
-  fd.append("file", blob, filename);
-  fd.append("name", filename);
-  const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-  if (!res.ok) throw new Error("Upload failed");
-  return (await res.json()).url as string;
-}
+type Tab = "videos" | "photos";
 
 export default function AdminApp({
   initial,
+  initialPhotos,
   mode,
 }: {
   initial: StoredProject[];
+  initialPhotos: Photo[];
   mode: Mode;
 }) {
+  // Videos and Photos are two tabs; both stay mounted so unsaved edits in one
+  // survive a look at the other. The hash keeps the tab across a reload.
+  const [tab, setTab] = useState<Tab>("videos");
+  useEffect(() => {
+    if (window.location.hash === "#photos") setTab("photos");
+  }, []);
+  const switchTab = (next: Tab) => {
+    setTab(next);
+    history.replaceState(
+      null,
+      "",
+      next === "photos" ? "#photos" : window.location.pathname
+    );
+  };
+  // Where the active tab puts its own counter and Save button.
+  const [actionsSlot, setActionsSlot] = useState<HTMLSpanElement | null>(null);
+  const [photoCount, setPhotoCount] = useState(initialPhotos.length);
+
   const [list, setList] = useState<StoredProject[]>(initial);
   const [jobs, setJobs] = useState<UploadJob[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -445,21 +418,33 @@ export default function AdminApp({
           LUCID <span className="admin-bar-sub">— Admin</span>
         </div>
         <div className="admin-bar-actions">
-          {/* What the carousel actually costs a visitor — the number that
-              decides how long the site takes to feel ready. */}
-          {list.length > 0 && (
-            <span
-              className={
-                "admin-total" +
-                (totalBytes > HEAVY_MB * 1024 * 1024 * list.length
-                  ? " is-heavy"
-                  : "")
-              }
-            >
-              {fmtBytes(totalBytes)}
-              {anyUnknown && "+"} total · {list.length} video
-              {list.length > 1 ? "s" : ""}
-            </span>
+          <span className="admin-bar-slot" ref={setActionsSlot} />
+          {tab === "videos" && (
+            <>
+              {/* What the carousel actually costs a visitor — the number that
+                  decides how long the site takes to feel ready. */}
+              {list.length > 0 && (
+                <span
+                  className={
+                    "admin-total" +
+                    (totalBytes > HEAVY_MB * 1024 * 1024 * list.length
+                      ? " is-heavy"
+                      : "")
+                  }
+                >
+                  {fmtBytes(totalBytes)}
+                  {anyUnknown && "+"} total · {list.length} video
+                  {list.length > 1 ? "s" : ""}
+                </span>
+              )}
+              <button
+                className={"admin-btn" + (dirty ? " admin-btn-primary" : "")}
+                disabled={!dirty || saving}
+                onClick={() => persist(list)}
+              >
+                {saving ? "Saving…" : dirty ? "Save" : "Saved ✓"}
+              </button>
+            </>
           )}
           {mode === "blob" && (escaped.length > 0 || catchingUp) && (
             <button
@@ -479,18 +464,33 @@ export default function AdminApp({
           <a className="admin-btn" href="/" target="_blank" rel="noreferrer">
             View site ↗
           </a>
-          <button
-            className={"admin-btn" + (dirty ? " admin-btn-primary" : "")}
-            disabled={!dirty || saving}
-            onClick={() => persist(list)}
-          >
-            {saving ? "Saving…" : dirty ? "Save" : "Saved ✓"}
-          </button>
           <button className="admin-btn" onClick={logout}>
             Log out
           </button>
         </div>
       </header>
+
+      <nav className="admin-tabs" role="tablist">
+        {(
+          [
+            ["videos", "Videos", list.length],
+            ["photos", "Photos", photoCount],
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            className={"admin-tab" + (tab === key ? " is-active" : "")}
+            onClick={() => switchTab(key)}
+          >
+            {label}
+            <span className="admin-tab-count">{count}</span>
+          </button>
+        ))}
+      </nav>
+
+      <section hidden={tab !== "videos"}>
 
       {/* Upload dropzone */}
       <div
@@ -693,6 +693,15 @@ export default function AdminApp({
           </li>
         ))}
       </ol>
+      </section>
+
+      <PhotosPanel
+        initial={initialPhotos}
+        mode={mode}
+        active={tab === "photos"}
+        actionsSlot={actionsSlot}
+        onCountChange={setPhotoCount}
+      />
     </main>
   );
 }
